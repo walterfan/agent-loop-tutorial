@@ -21,7 +21,7 @@ book:
   repo-branch: master
   repo-actions: [source, issue]
   page-footer:
-    left: "本作品采用 CC-BY-NC-ND 4.0 许可协议"
+    left: "书稿 CC-BY-NC-ND 4.0 · 代码 Apache-2.0"
     center: "作者：[Walter Fan](https://www.fanyamin.com)"
     right: "由 Quarto + Jupyter Notebook 构建"
   sidebar:

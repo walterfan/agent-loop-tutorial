@@ -4,7 +4,7 @@ version = "1.0.0"
 description = "AI Agent Loop 从入门到精通 —— 一本能跑起来的 Quarto + Notebook 技术书"
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "CC-BY-NC-ND-4.0" }
+license = { text = "Apache-2.0" }
 authors = [{ name = "Walter Fan" }]
 
 # 运行本书实验 + 用 Quarto 构建所需的依赖
