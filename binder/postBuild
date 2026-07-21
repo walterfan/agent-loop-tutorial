@@ -1,0 +1,12 @@
+#!/bin/bash
+# Binder 构建完成后执行：装本地 agentlib 包 + 注册 notebook 需要的内核。
+set -e
+
+# 把配套参考实现库以可编辑方式装进环境（notebook 里 from agentlib import ...）
+# postBuild 由 Binder 在仓库根目录执行，所以这里用 "."。
+pip install -e .
+
+# 注册名为 agentloop 的内核（_quarto.yml / notebook metadata 指定用它）
+python -m ipykernel install --user --name agentloop --display-name "Python (agentloop)"
+
+echo "postBuild done: agentlib installed, agentloop kernel registered."

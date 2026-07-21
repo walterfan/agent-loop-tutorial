@@ -1,0 +1,174 @@
+# 架构与部署：从笔记本到生产 {#sec-architecture}
+
+前面六个实验都跑在你的笔记本上，一个进程、一个工作区、一个用户。这够学明白原理，但离生产还有距离。这一章讲**当 Agent 要服务真实用户、承受真实流量时，架构长什么样**。
+
+我们不写代码，用图说话。
+
+## 单进程 vs. 生产架构
+
+先看两者的差距。左边是你跑过的实验，右边是生产系统的样子：
+
+```{mermaid}
+%%| label: fig-mono-vs-prod
+%%| fig-cap: "从单进程玩具到生产系统:每个环节都被拆成可独立扩展的服务"
+flowchart TB
+    subgraph Toy["🧪 实验 (单进程)"]
+        direction TB
+        T1["你的脚本"] --> T2["直接调 LLM API"]
+        T1 --> T3["本地文件工作区"]
+        T1 --> T4["内存里的记忆"]
+    end
+    subgraph Prod["🏭 生产 (分布式)"]
+        direction TB
+        U["用户请求"] --> GW["API 网关<br/>限流/鉴权"]
+        GW --> ORCH["Agent 编排服务<br/>跑主循环"]
+        ORCH --> LLMP["LLM 代理层<br/>多模型/重试/降级"]
+        ORCH --> TOOLS["工具服务<br/>沙箱执行"]
+        ORCH --> MEMDB["记忆存储<br/>向量库 + 关系库"]
+        ORCH --> QUEUE["任务队列<br/>异步长任务"]
+    end
+    Toy -.演进.-> Prod
+```
+
+核心变化：实验里"顺手就调"的每一环，生产里都被**拎出来做成独立服务**。为什么？因为它们各自的扩展需求、失败模式、安全等级都不同——放一起会互相拖累。
+
+## 把 Agent 拆成微服务
+
+生产环境里，一个 Agent 系统通常拆成这样几个服务。每个都能独立部署、独立扩容、独立挂掉而不拖垮全局：
+
+```{mermaid}
+%%| label: fig-microservices
+%%| fig-cap: "Agent 系统的微服务拆分与调用关系"
+flowchart LR
+    Client(["客户端"]) --> Gateway["API 网关"]
+
+    Gateway --> Orchestrator["🎯 编排服务<br/>(Agent Loop)"]
+
+    Orchestrator --> LLMSvc["🧠 LLM 服务<br/>模型路由/缓存"]
+    Orchestrator --> ToolSvc["🔧 工具服务<br/>沙箱内执行"]
+    Orchestrator --> MemSvc["📝 记忆服务"]
+
+    LLMSvc --> Model1["模型 A (主)"]
+    LLMSvc --> Model2["模型 B (降级)"]
+
+    ToolSvc --> Sandbox["🔒 隔离沙箱<br/>文件/网络/SQL"]
+
+    MemSvc --> VecDB[("向量库<br/>语义召回")]
+    MemSvc --> RelDB[("关系库<br/>结构化状态")]
+
+    Orchestrator -.遥测.-> Obs["📊 可观测性<br/>日志/指标/追踪"]
+```
+
+逐个说这几个服务的职责，以及它们对应实验里的哪一块：
+
+| 服务 | 职责 | 对应实验里的 |
+|---|---|---|
+| **编排服务** | 跑主循环：思考-行动-观察-验收 | `Agent.run()` |
+| **LLM 服务** | 统一收口模型调用，做路由、缓存、重试、降级 | `LLMClient` |
+| **工具服务** | 在**隔离沙箱**里执行工具，本机跑的边界检查在这里升级成容器隔离 | `AgentTools` |
+| **记忆服务** | 短期状态 + 长期向量召回 | `ShortTermMemory` / `LongTermMemory` |
+| **可观测性** | 每一步的日志、指标、分布式追踪 | 实验里的 `verbose` 打印 |
+
+::: {.callout-note}
+## 为什么工具要单独做成"沙箱服务"？
+实验里 `_safe_path` 挡住了路径越界，但那只是**逻辑边界**。生产里，你还得防"工具执行本身"作恶——比如一个执行 shell 的工具被诱导跑 `rm -rf`。对策是把工具执行放进**独立容器/沙箱**，给它最小权限、限制 CPU/内存/网络。逻辑边界 + 物理隔离，双保险。
+:::
+
+## 一次请求的生命周期
+
+把上面的服务串起来，看一个用户请求从进来到出去经历了什么：
+
+```{mermaid}
+%%| label: fig-request-lifecycle
+%%| fig-cap: "一次 Agent 请求在生产系统里的完整生命周期"
+sequenceDiagram
+    autonumber
+    participant U as 用户
+    participant GW as 网关
+    participant O as 编排服务
+    participant M as 记忆服务
+    participant L as LLM 服务
+    participant T as 工具服务(沙箱)
+
+    U->>GW: 提交任务
+    GW->>GW: 鉴权 + 限流
+    GW->>O: 转发任务
+    O->>M: 召回相关长期记忆
+    M-->>O: 相关经验
+
+    loop 思考-行动-观察
+        O->>L: 带上下文请求决策
+        L-->>O: 动作 (JSON)
+        alt 调工具
+            O->>T: 沙箱内执行工具
+            T-->>O: 观察结果
+            O->>M: 更新短期状态
+        else 完成
+            O->>O: 验收：核实产出
+        end
+    end
+
+    O->>M: 落盘本次经验
+    O-->>GW: 最终结果
+    GW-->>U: 返回
+```
+
+对照实验六你跑过的那个循环——**内核完全一样**，只是每次"思考""行动""观察"都变成了一次跨服务的网络调用。这也带来新问题：网络会超时、服务会挂、调用要付费。所以生产里每一环都得包上**超时、重试、熔断、缓存**。
+
+## 部署到 Kubernetes
+
+最后看这些服务怎么落到 K8s 上。不同服务的扩缩容策略差别很大，这正是拆分的回报：
+
+```{mermaid}
+%%| label: fig-k8s
+%%| fig-cap: "Agent 系统的 Kubernetes 部署拓扑"
+flowchart TB
+    Ingress["Ingress<br/>(TLS 终止/路由)"] --> GWSvc
+
+    subgraph Cluster["Kubernetes 集群"]
+        subgraph nsApp["命名空间: agent-app"]
+            GWSvc["Service: gateway"] --> GWPods["Deployment: gateway<br/>(HPA 按 QPS 扩)"]
+            GWPods --> OrchSvc["Service: orchestrator"]
+            OrchSvc --> OrchPods["Deployment: orchestrator<br/>(HPA 按并发任务扩)"]
+            OrchPods --> ToolPods["Deployment: tool-sandbox<br/>(gVisor/Kata 强隔离)"]
+            OrchPods --> LLMProxy["Deployment: llm-proxy"]
+        end
+        subgraph nsData["命名空间: agent-data"]
+            VecDB[("StatefulSet: 向量库")]
+            RelDB[("StatefulSet: 关系库")]
+            Cache[("Deployment: Redis 缓存")]
+        end
+        subgraph nsObs["命名空间: observability"]
+            Metrics["Prometheus"]
+            Traces["Jaeger/Tempo"]
+            Logs["Loki"]
+        end
+    end
+
+    OrchPods --> VecDB
+    OrchPods --> RelDB
+    LLMProxy --> Cache
+    OrchPods -.遥测.-> Metrics
+    OrchPods -.遥测.-> Traces
+    OrchPods -.遥测.-> Logs
+    LLMProxy --> External(["外部/自托管<br/>大模型端点"])
+```
+
+几个部署要点：
+
+- **无状态服务用 Deployment + HPA**：网关、编排、LLM 代理都无状态，可以按负载水平扩缩。网关按 QPS 扩，编排按"并发任务数"扩——它们的压力来源不同。
+- **有状态存储用 StatefulSet**：向量库、关系库需要稳定的网络标识和持久卷。
+- **工具沙箱要强隔离**：普通容器共享内核，不够安全。生产里常用 gVisor / Kata Containers 给工具执行加一层内核隔离——毕竟你在里面跑的是模型"想出来"的动作。
+- **可观测性单独成域**：Agent 是黑盒感很强的系统，出了问题（模型跑偏、无限循环、成本飙升）你必须能**回放每一步**。日志、指标、追踪三件套不是可选项。
+
+::: {.callout-tip}
+## 从实验到生产,不变的是什么?
+把这一章的四张图连起来看,你会发现:**无论架构演进到多复杂,最中心那个"思考-行动-观察-验收"的循环从未改变。** 微服务、沙箱、K8s、可观测性……全都是围着这个循环加的"可靠性外壳"。你在实验里学到的循环内核,就是生产系统的心脏。
+:::
+
+:::: {.callout-note collapse="true"}
+## 🏭 真实框架怎么做：nanobot 的架构
+开源 Agent 框架 [nanobot](https://github.com/walterfan) 的骨架就是上面这套思路的落地：核心是一个 **`asyncio` 消息总线**（inbound/outbound 两个队列），把各种接入渠道（Telegram / Slack / WebUI…）和 Agent 编排彻底解耦——典型的**事件驱动**。多厂商大模型则用**"注册表即数据"**的方式抽象：每个 provider 是一个冻结的 `ProviderSpec` 数据类，各种厂商怪癖（思考格式、必需请求头、模型前缀）都是**声明式的字段**而非散落的 `if provider==` 分支；加一个新 provider 只需加一行。前面提到的多模型降级，它用**带"流式感知"的熔断器**实现——已经流式输出过内容就不再故障转移，避免重复输出。
+::::
+
+下一章,我们把散落在各处的**生产化陷阱**汇总成一张清单——这些是真金白银和事故换来的。

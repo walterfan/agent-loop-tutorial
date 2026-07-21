@@ -1,0 +1,35 @@
+[project]
+name = "agent-loop-tutorial"
+version = "1.0.0"
+description = "AI Agent Loop 从入门到精通 —— 一本能跑起来的 Quarto + Notebook 技术书"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "CC-BY-NC-ND-4.0" }
+authors = [{ name = "Walter Fan" }]
+
+# 运行本书实验 + 用 Quarto 构建所需的依赖
+dependencies = [
+    "openai>=1.40",
+    "httpx>=0.27",
+    "python-dotenv>=1.0",
+    "jupyter>=1.0",
+    "ipykernel>=6.29",
+    "nbclient>=0.10",
+    "nbformat>=5.10",
+]
+
+[project.optional-dependencies]
+# 仅生成封面图时需要，日常构建可不装：uv sync --extra cover
+cover = ["pillow>=10.0"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+# 把配套参考实现库作为可安装包，让 Notebook 能 `from agentlib import ...`
+packages = ["agentlib"]
+
+[tool.uv]
+# 开发期把项目自身以可编辑方式安装，改 agentlib 立即生效
+package = true

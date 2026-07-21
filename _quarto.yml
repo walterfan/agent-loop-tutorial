@@ -1,0 +1,99 @@
+project:
+  type: book
+  output-dir: _book
+  preview:
+    port: 4848
+    browser: false
+
+book:
+  title: "AI Agent Loop 从入门到精通"
+  subtitle: "一本能跑起来的技术书：从二十行骨架到能真干活的 Agent"
+  author:
+    - name: "Walter Fan"
+      url: "https://www.fanyamin.com"
+  date: "2026-07-21"
+  date-format: "YYYY-MM-DD"
+  favicon: cover.png
+  cover-image: cover.png
+  search: true
+  reader-mode: true
+  repo-url: https://github.com/walterfan/agent-loop-tutorial
+  repo-branch: master
+  repo-actions: [source, issue]
+  page-footer:
+    left: "本作品采用 CC-BY-NC-ND 4.0 许可协议"
+    center: "作者：[Walter Fan](https://www.fanyamin.com)"
+    right: "由 Quarto + Jupyter Notebook 构建"
+  sidebar:
+    style: docked
+    collapse-level: 1
+  chapters:
+    - index.qmd
+    - part: "第一部分 · 理解循环"
+      chapters:
+        - 01-what-is-agent.qmd
+        - 02-agent-loop.qmd
+    - part: "第二部分 · 亲手搭建"
+      chapters:
+        - 03-hello-agent.ipynb
+        - 04-tools-and-safety.ipynb
+        - 05-real-llm.ipynb
+        - 06-memory.ipynb
+        - 07-planning-and-acceptance.ipynb
+        - 08-full-agent.ipynb
+    - part: "第三部分 · 走向生产"
+      chapters:
+        - 09-architecture.qmd
+        - 10-pitfalls-and-production.qmd
+        - 11-from-toy-to-production.ipynb
+    - references.qmd
+
+bibliography: references.bib
+
+format:
+  html:
+    theme:
+      light: cosmo
+      dark: darkly
+    toc: true
+    toc-depth: 3
+    toc-title: "本章目录"
+    number-sections: true
+    code-fold: false
+    code-copy: true
+    code-line-numbers: true
+    code-overflow: wrap
+    highlight-style: github
+    fig-cap-location: bottom
+    df-print: paged
+    mermaid:
+      theme: neutral
+    # Thebe：让书页里的 Python 代码块连本地内核后可就地运行
+    include-in-header:
+      - thebe/thebe-config.html
+    include-after-body:
+      - thebe/thebe-init.html
+  pdf:
+    documentclass: scrreprt
+    papersize: a4
+    number-sections: true
+    toc: true
+    colorlinks: true
+    keep-tex: false
+    include-in-header:
+      text: |
+        \usepackage{ctex}
+        \usepackage{fvextra}
+        \DefineVerbatimEnvironment{Highlighting}{Verbatim}{breaklines,commandchars=\\\{\}}
+  epub:
+    toc: true
+    number-sections: true
+
+# 执行设置：真实 LLM 会在 notebook 中按需调用。
+# 通过 .env / 环境变量提供 LLM_API_KEY / LLM_BASE_URL / LLM_MODEL。
+execute:
+  freeze: auto
+  cache: true
+  warning: false
+
+jupyter: agentloop

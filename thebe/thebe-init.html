@@ -1,0 +1,168 @@
+<!-- Thebe 启动逻辑：注入到每页 <body> 之后。
+     做三件事：
+       1) 在页面顶部放一个“▶ 让本页代码可运行”按钮；
+       2) 点击后，把本页所有 Python 代码块标记为可执行并连接本地内核；
+       3) 显示内核连接状态。 -->
+<style>
+  .thebe-launch-bar {
+    display: flex; align-items: center; gap: .75rem;
+    margin: 1rem 0 1.5rem; padding: .6rem .9rem;
+    border: 1px solid var(--bs-border-color, #dee2e6);
+    border-radius: 8px; background: #f8f9fa; font-size: .9rem;
+  }
+  .thebe-launch-bar button {
+    cursor: pointer; border: 0; border-radius: 6px;
+    padding: .4rem .8rem; font-weight: 600;
+    background: #1E3A5F; color: #fff;
+  }
+  .thebe-launch-bar button:disabled { opacity: .5; cursor: default; }
+  .thebe-status { color: #555; }
+  .thebe-cell .thebe-button {
+    margin: .3rem .4rem .3rem 0; padding: .25rem .7rem;
+    border-radius: 6px; border: 1px solid #1E3A5F;
+    background: #fff; color: #1E3A5F; cursor: pointer; font-size: .82rem;
+  }
+  .thebe-cell .thebe-button:hover { background: #1E3A5F; color: #fff; }
+</style>
+
+<script>
+(function () {
+  // 只在有代码块的页面显示启动条
+  function hasCode() {
+    return document.querySelector("div.sourceCode pre, pre.python, .cell pre") !== null;
+  }
+
+  function insertLaunchBar() {
+    if (!hasCode()) return;
+    var main = document.querySelector("main#quarto-document-content") ||
+               document.querySelector("main") || document.body;
+    var bar = document.createElement("div");
+    bar.className = "thebe-launch-bar";
+    bar.innerHTML =
+      '<button id="thebe-activate">▶ 让本页代码可运行</button>' +
+      '<span class="thebe-status" id="thebe-status">' +
+      '点一下上面的按钮，即可就地编辑并运行本页的 Python 代码' +
+      '（需先在本地启动内核，见页首说明）。</span>';
+    // 插到正文标题之后
+    var h1 = main.querySelector("h1");
+    if (h1 && h1.parentNode) h1.parentNode.insertBefore(bar, h1.nextSibling);
+    else main.insertBefore(bar, main.firstChild);
+
+    document.getElementById("thebe-activate")
+            .addEventListener("click", activateThebe);
+  }
+
+  function markExecutable() {
+    // 把 Quarto 渲染出的 Python 代码块标记成 Thebe 可执行单元
+    var blocks = document.querySelectorAll("div.sourceCode");
+    var count = 0;
+    blocks.forEach(function (div) {
+      // 只处理 python 代码块
+      var isPy = div.querySelector("code.sourceCode.python, code.python") ||
+                 /language-python|sourceCode python/.test(div.className) ||
+                 div.querySelector("code")?.textContent?.length;
+      var pre = div.querySelector("pre");
+      if (!pre) return;
+      // 跳过明显的非 Python（bash/yaml 等）
+      var codeEl = div.querySelector("code");
+      var cls = (codeEl && codeEl.className) || div.className || "";
+      if (/bash|yaml|json|console|dockerfile|text/.test(cls)) return;
+      pre.setAttribute("data-executable", "true");
+      pre.setAttribute("data-language", "python");
+      div.classList.add("thebe-cell");
+      count++;
+    });
+    return count;
+  }
+
+  function activateThebe() {
+    var btn = document.getElementById("thebe-activate");
+    var status = document.getElementById("thebe-status");
+    btn.disabled = true;
+    var n = markExecutable();
+    status.textContent = "已标记 " + n + " 个代码块，正在连接本地内核…";
+
+    if (typeof thebe === "undefined") {
+      status.textContent = "❌ 未加载到 Thebe 运行时（检查网络或 CDN）。";
+      btn.disabled = false;
+      return;
+    }
+    // 关键：显式把配置传给 bootstrap()。
+    // thebe@0.9.x 的 bootstrap() 不会自动读取 <script type="text/x-thebe-config">，
+    // 不传参会退回到默认的公共 Binder（mybinder.org）——那正是“点了没输出”的根因。
+    var THEBE_HOST = (window.THEBE_SERVER_URL || "http://localhost:8888");
+    var THEBE_TOKEN = (window.THEBE_SERVER_TOKEN || "agentloop");
+    var config = {
+      requestKernel: true,
+      mountActivateWidget: false,
+      mountStatusWidget: false,
+      useBinder: false,             // 明确不走 Binder
+      useJupyterLite: false,
+      kernelOptions: { name: "agentloop", kernelName: "agentloop" },
+      serverSettings: {
+        baseUrl: THEBE_HOST,
+        wsUrl: THEBE_HOST.replace(/^http/, "ws"),
+        token: THEBE_TOKEN,
+        appendToken: true
+      }
+    };
+
+    // bootstrap() 是异步的，返回 {notebook, session, ...}
+    thebe.bootstrap(config).then(function (result) {
+      window._thebe = result;   // 存起来给“运行全部”用
+      status.innerHTML =
+        "✅ 已连接本地内核 <code>" + THEBE_HOST + "</code>。每个代码块下方都有 " +
+        "<b>run</b> 按钮，可编辑后运行。<br>" +
+        "⚠️ 请<strong>从上到下依次运行</strong>（后面的格子依赖前面定义的函数），" +
+        "或点上方的 <b>▶ 运行本页全部</b>。";
+      addRunAllButton();
+    }).catch(function (e) {
+      status.textContent = "❌ 连接失败：" + e + "（请确认已运行 ./thebe/start-kernel.sh 或 ./start.sh）";
+      btn.disabled = false;
+    });
+  }
+
+  // 依次运行本页所有可执行单元（从上到下），避免“只跑最后一格”导致的 NameError
+  function addRunAllButton() {
+    if (document.getElementById("thebe-run-all")) return;
+    var bar = document.querySelector(".thebe-launch-bar");
+    if (!bar) return;
+    var b = document.createElement("button");
+    b.id = "thebe-run-all";
+    b.textContent = "▶ 运行本页全部";
+    b.style.marginLeft = ".25rem";
+    b.addEventListener("click", function () {
+      b.disabled = true;
+      var oldTxt = b.textContent;
+      b.textContent = "运行中…";
+      var done = function () { b.textContent = oldTxt; b.disabled = false; };
+      try {
+        var res = window._thebe || {};
+        var nb = res.notebook || (res.session && res.session.notebook);
+        if (nb && typeof nb.executeAll === "function") {
+          Promise.resolve(nb.executeAll()).then(done).catch(function (e) {
+            console.error("executeAll failed", e); done();
+          });
+        } else {
+          // 兜底：逐个点击每个单元的 run 按钮
+          var runBtns = document.querySelectorAll(".thebe-cell .thebe-button.thebe-run-button, .thebe-cell button.thebe-run-button");
+          (function next(i) {
+            if (i >= runBtns.length) return done();
+            runBtns[i].click();
+            setTimeout(function () { next(i + 1); }, 1000);
+          })(0);
+        }
+      } catch (e) {
+        console.error("run all failed", e); done();
+      }
+    });
+    bar.appendChild(b);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", insertLaunchBar);
+  } else {
+    insertLaunchBar();
+  }
+})();
+</script>

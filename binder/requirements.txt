@@ -1,0 +1,7 @@
+# Binder 在线环境依赖（与 pyproject.toml 保持一致）
+# Binder 用 pip 安装，这里只列运行实验必需的包。
+openai>=1.40
+httpx>=0.27
+python-dotenv>=1.0
+jupyterlab>=4.0
+ipykernel>=6.29

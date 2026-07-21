@@ -1,0 +1,14 @@
+# 参考文献 {.unnumbered}
+
+本书的循环范式主要参考了 ReAct [@yao2022react] 的"推理+行动"思想；工具调用相关的讨论可追溯到 Toolformer [@schick2023toolformer]；"让模型先想清楚步骤"的规划思路与 Chain-of-Thought [@wei2022cot] 一脉相承。出版工具链使用 Quarto [@quarto]。
+
+配套的完整参考实现来自开源项目 [lazy-rabbit-agent](https://github.com/walterfan) 中的 `example/agent_loop_demo.py`，本书对它做了拆解、注释与逐层重建。
+
+@sec-toy-to-production 一章的生产级模式（状态机循环、原生 tool-calling、并发工具批、token 预算压缩、沙箱与 SSRF 防护、provider 熔断降级）取材自开源 Agent 框架 [nanobot](https://github.com/walterfan)，书中给出了对应源文件位置，便于对照阅读"完整版"。
+
+::: {#refs}
+:::
+
+---
+
+本作品采用[知识共享署名-非商业性使用-禁止演绎 4.0 国际许可协议](http://creativecommons.org/licenses/by-nc-nd/4.0/)进行许可。

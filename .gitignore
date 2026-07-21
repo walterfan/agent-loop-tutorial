@@ -216,3 +216,27 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ============================================================
+# 本项目专属规则（Quarto + uv + Thebe/Binder + Agent 实验产物）
+# ============================================================
+
+# 密钥：只提交 .env.example，绝不提交 .env
+.env
+
+# Quarto 构建产物与缓存
+_book/
+.quarto/
+_freeze/
+**/*.quarto_ipynb
+
+# uv：提交 uv.lock（可复现），忽略本地虚拟环境
+.venv/
+.uv-cache/
+
+# start.sh/stop.sh 运行时 PID 与日志
+.run/
+
+# Agent 实验产生的工作区输出（每次运行重新生成）
+workspace/output_*.md
+workspace/memory/
