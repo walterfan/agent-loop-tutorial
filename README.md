@@ -246,6 +246,6 @@ Agent(Path("./workspace"), mock, enable_long_memory=False).run("translate input_
 
 作者：**Walter Fan** · [www.fanyamin.com](https://www.fanyamin.com)
 
-配套参考实现脱胎于开源项目 [lazy-rabbit-agent](https://github.com/walterfan)；生产模式对比取材自 [nanobot](https://github.com/walterfan)。
+本作品采用 [知识共享署名-非商业性使用-禁止演绎 4.0 国际许可协议 (CC-BY-NC-ND 4.0)](https://creativecommons.org/licenses/by-nc-nd/4.0/) 进行许可，完整条款见仓库根目录的 [`LICENSE`](LICENSE)。
 
-> 注：仓库根目录的 `LICENSE` 为 Apache-2.0，而书中正文声明为 CC-BY-NC-ND 4.0——两者用途不同，发布前请择一统一。
+配套参考实现脱胎于开源项目 [lazy-rabbit-agent](https://github.com/walterfan)；生产模式对比取材自 [nanobot](https://github.com/walterfan)。
